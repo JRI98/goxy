@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 )
 
 func main() {
@@ -23,17 +24,26 @@ func main() {
 		Level: slog.LevelDebug,
 	})))
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/{statusCode}", func(w http.ResponseWriter, r *http.Request) {
 		slog.Info("Received request", slog.String("client_ip", r.Header.Get("X-Forwarded-For")))
 
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
+		statusCode, err := strconv.Atoi(r.PathValue("statusCode"))
+		statusText := http.StatusText(statusCode)
+		if err != nil || statusText == "" {
+			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+			return
+		}
+
+		w.WriteHeader(statusCode)
+		if statusCode >= 200 && statusCode != http.StatusNoContent && statusCode != http.StatusNotModified {
+			_, _ = w.Write([]byte(statusText))
+		}
 	})
 
 	slog.Info("Listening for HTTP/1.1 requests", slog.String("port", PORT))
 
 	err := http.ListenAndServe(fmt.Sprintf(":%s", PORT), nil)
 	if err != nil {
-		slog.Error("Error in ListenAndServe", slog.Any("error", err))
+		slog.Error("Origin HTTP server failed", slog.Any("error", err))
 	}
 }
